@@ -5,7 +5,8 @@
 let s:root = fnamemodify(expand('<sfile>:p'), ':h:h')
 execute 'set rtp^=' . fnameescape(s:root)
 set nomore noswapfile
-let g:hr_binary = empty($HR_BIN) ? 'hr' : $HR_BIN
+let s:hr_binary = empty($HR_BIN) ? 'hr' : $HR_BIN
+let g:hr_binary = s:hr_binary
 let g:hr_track_opens = 0
 runtime plugin/hr.vim
 
@@ -17,6 +18,14 @@ let g:test_articles = [
       \ ['sites/a-very-long-feed-name-indeed', 'gamma', 'Gamma',
       \  '2024-01-01'],
       \ ['books/plato', 'delta', 'Delta', '2023-12-01'],
+      \ ]
+
+" The panel's lines for the whole fixture vault.
+let g:test_lines = [
+      \ '[  B] 2024-03-01  matklad               Alpha',
+      \ '[   ] 2024-02-01  lobsters              Beta, renamed',
+      \ '[   ] 2024-01-01  a-very-long-feed-nam  Gamma',
+      \ '[RF ] 2023-12-01  plato                 Delta',
       \ ]
 
 function! Hr(...) abort
@@ -36,6 +45,54 @@ function! Article(slug) abort
     endif
   endfor
   throw 'no fixture ' . a:slug
+endfunction
+
+" Point g:hr_binary at a shell script running a:body with the real hr as
+" $HR, so a test can watch or bend what the plugin asks of hr.
+function! WrapHr(body) abort
+  let l:script = g:test_dir . '/hr'
+  call writefile(['#!/bin/sh', 'HR=' . shellescape(s:hr_binary)]
+        \ + a:body, l:script)
+  call setfperm(l:script, 'rwx------')
+  let g:hr_binary = l:script
+endfunction
+
+" Log every call to hr, for HrCalls.
+function! LogHr() abort
+  call WrapHr(['echo "$*" >> ' . shellescape(g:test_dir . '/calls'),
+        \ 'exec "$HR" "$@"'])
+endfunction
+
+" The hr calls logged since the last HrCalls, without the -C <vault> they
+" all start with.
+function! HrCalls() abort
+  let l:log = g:test_dir . '/calls'
+  let l:calls = filereadable(l:log) ? readfile(l:log) : []
+  call delete(l:log)
+  return map(l:calls, 'substitute(v:val, "^-C \\S\\+ ", "", "")')
+endfunction
+
+" An hr from before `hr list <path>`, whose list ignores article paths.
+function! OldHr() abort
+  call WrapHr([
+        \ 'for a; do',
+        \ '  shift',
+        \ '  case $a in list) listing=1;; *.md) [ "$listing" ] && continue;;',
+        \ '  esac',
+        \ '  set -- "$@" "$a"',
+        \ 'done',
+        \ 'exec "$HR" "$@"'])
+endfunction
+
+function! PanelBuf() abort
+  return bufnr('hr://reading-list*')
+endfunction
+
+" Open a:slug in the last window, beside the panel g:hr_side keeps on the
+" left, or in the only one.
+function! EditBeside(slug) abort
+  execute winnr('$') . 'wincmd w'
+  execute 'edit' fnameescape(Article(a:slug))
 endfunction
 
 function! s:setup() abort
@@ -67,6 +124,7 @@ function! s:teardown() abort
   execute 'cd' fnameescape(s:root)
   let g:hr_filter = []
   let g:hr_show_read = 1
+  let g:hr_binary = s:hr_binary
   call delete(g:test_dir, 'rf')
 endfunction
 

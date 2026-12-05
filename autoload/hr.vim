@@ -503,10 +503,71 @@ function! s:row_of(items, target) abort
   return 0
 endfunction
 
+" The item hr lists for the article at a:path, canonically a:target, under
+" the panel's view, or among all articles with a:all; {} when none. An hr
+" too old to list by path answers with every article, searched the same.
+function! s:lookup(all, path, target) abort
+  let [l:ok, l:out] = s:capture(s:list_args(a:all) + [a:path])
+  let l:items = l:ok ? s:decode(l:out) : v:null
+  if type(l:items) != v:t_list
+    return {}
+  endif
+  let l:row = s:row_of(l:items, a:target)
+  return l:row > 0 ? l:items[l:row - 1] : {}
+endfunction
+
+" Open or redraw the panel on a view listing the article at a:path, and
+" return its row; 0 when the vault has no such article.
+function! s:reveal(path, target) abort
+  " Membership is checked before touching windows (so a non-feed file never
+  " spawns a panel) and among *all* articles, so a read article is found
+  " even under an unread-only view.
+  let l:it = s:lookup(1, a:path, a:target)
+  if empty(l:it)
+    echohl WarningMsg
+    echomsg 'hr: article not in the feed'
+    echohl NONE
+    return 0
+  endif
+
+  " The cursor can only land on a rendered row, so if this article is read
+  " and the panel is unread-only, switch to showing read items — otherwise
+  " its row would not exist. This changes g:hr_show_read for the session.
+  if !s:truthy(g:hr_show_read) && s:truthy(get(l:it, 'read', 0))
+    let g:hr_show_read = 1
+  endif
+
+  " In the vault but not in the scoped view, it has no row to land on. Drop
+  " the filter for the session — the same trade the g:hr_show_read flip
+  " makes, and it keeps hr itself the only thing that decides what a filter
+  " matches.
+  let l:dropped = ''
+  if !empty(s:filter_args()) && empty(s:lookup(0, a:path, a:target))
+    let l:dropped = s:filter_label()
+    let g:hr_filter = []
+  endif
+
+  if s:is_open()
+    call s:apply_filter()
+  else
+    call hr#open()
+  endif
+  if !s:is_open()
+    return 0
+  endif
+  let l:row = s:row_of(s:state.items, a:target)
+  if l:row > 0 && !empty(l:dropped)
+    echohl WarningMsg
+    echomsg 'hr: cleared filter ' . l:dropped . ' to reveal this article'
+    echohl NONE
+  endif
+  return l:row
+endfunction
+
 " Locate the current article in the feed. Run from any saved article buffer:
 " if the file belongs to the feed, close the article window, open the panel
 " (when closed) and put the cursor on its row so you can manage it there; if
-" it does not, do nothing.
+" it does not, do nothing. A row already on screen costs no call to hr.
 function! hr#locate() abort
   let l:src = win_getid()
   let l:path = s:article_path()
@@ -514,54 +575,10 @@ function! hr#locate() abort
     return
   endif
   let l:target = resolve(fnamemodify(l:path, ':p'))
-
-  " Membership is checked before touching windows (so a non-feed file never
-  " spawns a panel) and against the *unfiltered* list, so a read article is
-  " found even under an unread-only view.
-  let l:all = s:fetch_items(1)
-  let l:idx = s:row_of(l:all, l:target)
-  if l:idx == 0
-    echohl WarningMsg
-    echomsg 'hr: article not in the feed'
-    echohl NONE
-    return
+  let l:row = s:is_open() ? s:row_of(s:state.items, l:target) : 0
+  if l:row == 0
+    let l:row = s:reveal(l:path, l:target)
   endif
-
-  " The cursor can only land on a rendered row, so if this article is read
-  " and the panel is unread-only, switch to showing read items — otherwise
-  " its row would not exist. This changes g:hr_show_read for the session.
-  if !s:truthy(g:hr_show_read) && s:truthy(get(l:all[l:idx - 1], 'read', 0))
-    let g:hr_show_read = 1
-  endif
-
-  if !s:is_open()
-    call hr#open()
-  else
-    call s:redraw()
-  endif
-  if !s:is_open()
-    return
-  endif
-
-  " Recompute against what the panel actually rendered.
-  let l:row = s:row_of(s:state.items, l:target)
-
-  " The article is in the vault (checked above) but not in the scoped view,
-  " so it has no row to land on. Drop the filter for the session — the same
-  " trade the g:hr_show_read flip above makes, and it keeps hr itself the
-  " only thing that decides what a filter matches.
-  if l:row == 0 && !empty(s:filter_args())
-    let l:dropped = s:filter_label()
-    let g:hr_filter = []
-    call s:apply_filter()
-    let l:row = s:row_of(s:state.items, l:target)
-    if l:row > 0
-      echohl WarningMsg
-      echomsg 'hr: cleared filter ' . l:dropped . ' to reveal this article'
-      echohl NONE
-    endif
-  endif
-
   if l:row == 0
     return
   endif

@@ -229,7 +229,8 @@ does, the article's window is closed, the panel is opened (when closed) and
 the cursor jumps to the article's row, so you can manage it there — mark read,
 favorite, alias — without scrolling to find it. If it does not, nothing
 happens beyond a message; no window is closed and no panel is opened.
-Membership is checked before any window is touched.
+Membership is checked before any window is touched. A row already in the
+open panel is jumped to as it stands; otherwise the panel is listed once.
 
 No key is bound by default; bind the <Plug> target yourself, e.g.: >
     nmap <leader>nf <Plug>(HrLocate)

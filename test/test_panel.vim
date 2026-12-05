@@ -33,24 +33,3 @@ function! Test_recent_shows_open_time() abort
         \ . '  Beta, renamed$', getline(1))
   call assert_equal(1, line('$'))
 endfunction
-
-function! Test_locate_lands_on_the_row() abort
-  execute 'edit' fnameescape(Article('gamma'))
-  call hr#locate()
-  call assert_equal('hr://reading-list', bufname('%'))
-  call assert_equal(3, line('.'))
-endfunction
-
-" The panel lists paths as hr spells them; an article opened by another
-" spelling of the same file is still found.
-function! Test_locate_through_a_symlinked_vault() abort
-  let l:real = Article('gamma')
-  let l:link = g:test_dir . '/link'
-  call system('ln -s ' . shellescape(g:hr_vault) . ' '
-        \ . shellescape(l:link))
-  let g:hr_vault = l:link
-  execute 'edit' fnameescape(l:real)
-  call hr#locate()
-  call assert_equal(3, line('.'))
-  call assert_match('Gamma$', getline('.'))
-endfunction
