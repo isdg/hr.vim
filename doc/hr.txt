@@ -257,6 +257,11 @@ Active only inside the sidebar buffer:
   q           close panel
   ?           show this key list
 
+r, u, f, a and `:HrBookmark` ask hr about their one article and redraw
+only its row, dropping it once it leaves the view, so they stay instant
+on a large vault. Changes made outside the panel, such as a sync from a
+shell, show on the next refresh.
+
 ==============================================================================
 EXAMPLE                                                         *hr-example*
 

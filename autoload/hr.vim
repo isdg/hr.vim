@@ -10,7 +10,8 @@
 "   R list/recent   F favorites only   B bookmarks
 "   gr refresh   s sync   q close   ? help
 
-let s:state = {'winid': -1, 'bufnr': -1, 'prev_winid': -1, 'items': []}
+let s:state = {'winid': -1, 'bufnr': -1, 'prev_winid': -1, 'items': [],
+      \ 'feed_w': 4}
 
 " ── helpers ────────────────────────────────────────────────
 
@@ -99,33 +100,38 @@ function! s:filter_from_args(args) abort
   return [1, l:parts]
 endfunction
 
-" With a:1 truthy, ignore g:hr_show_read *and* the filter, returning every
-" article — used by locate, so an item hidden by an unread-only or scoped
-" view is still findable.
-function! s:fetch_items(...) abort
-  let l:all = a:0 >= 1 && a:1
-  let l:filter = l:all ? [] : s:filter_args()
+" The hr arguments listing the panel's view as JSON. With a:all truthy,
+" ignore g:hr_show_read *and* the filter, listing every article — used by
+" locate, so an item hidden by an unread-only or scoped view is findable.
+function! s:list_args(all) abort
+  let l:filter = a:all ? [] : s:filter_args()
   if index(s:subcommands, get(l:filter, 0, '')) >= 0
     " What you opened or bookmarked, read or not, so g:hr_show_read does
     " not apply.
-    let l:args = [l:filter[0], '--json'] + l:filter[1:]
-  else
-    let l:args = ['list', '--json']
-    if !l:all && !s:truthy(g:hr_show_read)
-      call add(l:args, '--unread')
-    endif
-    call extend(l:args, l:filter)
+    return [l:filter[0], '--json'] + l:filter[1:]
   endif
-  let [l:ok, l:out] = s:run(l:args)
-  if !l:ok || empty(l:out)
-    return []
+  let l:args = ['list', '--json']
+  if !a:all && !s:truthy(g:hr_show_read)
+    call add(l:args, '--unread')
   endif
+  return l:args + l:filter
+endfunction
+
+" hr's JSON list of items in a:out, or v:null when it holds none.
+function! s:decode(out) abort
   try
-    let l:decoded = json_decode(l:out)
+    let l:decoded = json_decode(a:out)
   catch
-    return []
+    return v:null
   endtry
-  return type(l:decoded) == v:t_list ? l:decoded : []
+  return type(l:decoded) == v:t_list ? l:decoded : v:null
+endfunction
+
+" a:1 is s:list_args's a:all.
+function! s:fetch_items(...) abort
+  let [l:ok, l:out] = s:run(s:list_args(a:0 >= 1 && a:1))
+  let l:items = l:ok ? s:decode(l:out) : v:null
+  return type(l:items) == v:t_list ? l:items : []
 endfunction
 
 " The feed column's width: the longest feed shown, between 4 and 20.
@@ -151,9 +157,8 @@ endfunction
 
 " map() rather than a :for loop: on a 50k-article vault it renders in
 " well under half the time.
-function! s:render(items) abort
-  let l:feed_w = s:feed_width(a:items)
-  return map(copy(a:items), 's:line(v:val, l:feed_w)')
+function! s:render(items, feed_w) abort
+  return map(copy(a:items), 's:line(v:val, a:feed_w)')
 endfunction
 
 " The panel's buffer name carries the active filter, so a scoped view is
@@ -183,7 +188,8 @@ function! s:redraw() abort
   let l:view = l:onpanel ? winsaveview() : {}
 
   let s:state.items = s:fetch_items()
-  let l:lines = s:render(s:state.items)
+  let s:state.feed_w = s:feed_width(s:state.items)
+  let l:lines = s:render(s:state.items, s:state.feed_w)
   if empty(l:lines)
     let l:lines = ['(no articles)']
   endif
@@ -194,6 +200,69 @@ function! s:redraw() abort
 
   if l:onpanel
     call winrestview(l:view)
+  endif
+endfunction
+
+" What hr lists for the article at a:path under the panel's view: [] when
+" it no longer matches, v:null when hr fails or answers with no list.
+function! s:query(path) abort
+  let [l:ok, l:out] = s:run(s:list_args(0) + [a:path])
+  return l:ok ? s:decode(l:out) : v:null
+endfunction
+
+" The fields the views sort by: when one changes, the row may move.
+function! s:order_key(it) abort
+  return [get(a:it, 'bookmarked_at', ''), get(a:it, 'opened', ''),
+        \ get(a:it, 'published', '')]
+endfunction
+
+" Redraw panel row a:row after an action on its article, asking hr for
+" that article alone: the row changes in place, or goes once it no longer
+" matches. Rows that may move, or an hr too old to list by path, redraw
+" the whole list.
+function! s:refresh_row(row) abort
+  let l:old = s:state.items[a:row - 1]
+  let l:found = s:query(l:old.path)
+  if type(l:found) != v:t_list || len(l:found) > 1
+        \ || !empty(l:found) && (l:found[0].path !=# l:old.path
+        \   || s:order_key(l:found[0]) != s:order_key(l:old))
+    call s:redraw()
+    return
+  endif
+  call setbufvar(s:state.bufnr, '&modifiable', 1)
+  if empty(l:found)
+    call remove(s:state.items, a:row - 1)
+    silent call deletebufline(s:state.bufnr, a:row)
+    if empty(s:state.items)
+      call setbufline(s:state.bufnr, 1, '(no articles)')
+    elseif strlen(l:old.feed) >= s:state.feed_w
+      " It may have set the feed column's width, which then shrinks.
+      let l:feed_w = s:feed_width(s:state.items)
+      if l:feed_w != s:state.feed_w
+        let s:state.feed_w = l:feed_w
+        call setbufline(s:state.bufnr, 1,
+              \ s:render(s:state.items, l:feed_w))
+      endif
+    endif
+  else
+    let s:state.items[a:row - 1] = l:found[0]
+    call setbufline(s:state.bufnr, a:row,
+          \ s:line(l:found[0], s:state.feed_w))
+  endif
+  call setbufvar(s:state.bufnr, '&modifiable', 0)
+endfunction
+
+" s:refresh_row for the article at a:path, acted on outside the panel. An
+" article the panel does not list may match now, which takes a redraw.
+function! s:refresh_path(path) abort
+  if !s:is_open()
+    return
+  endif
+  let l:row = s:row_of(s:state.items, resolve(fnamemodify(a:path, ':p')))
+  if l:row > 0
+    call s:refresh_row(l:row)
+  elseif !empty(s:query(a:path))
+    call s:redraw()
   endif
 endfunction
 
@@ -250,25 +319,27 @@ function! s:open_article(path) abort
   let s:state.prev_winid = win_getid()
 endfunction
 
-function! s:act(cmd) abort
+" Run `hr a:cmd <path> a:000` on the item under the cursor, then refresh
+" its row.
+function! s:act(cmd, ...) abort
   let l:it = s:current_item()
   if empty(l:it)
     return
   endif
-  call s:run([a:cmd, get(l:it, 'path', '')])
-  call s:redraw()
+  let l:row = line('.')
+  let [l:ok, l:_] = s:run([a:cmd, get(l:it, 'path', '')] + a:000)
+  if l:ok
+    call s:refresh_row(l:row)
+  endif
 endfunction
 
 " Flip the read state of the item under the cursor (read if unread, and
 " vice versa), driven by the state already in s:state.items.
 function! s:toggle_read() abort
   let l:it = s:current_item()
-  if empty(l:it)
-    return
+  if !empty(l:it)
+    call s:act(s:truthy(get(l:it, 'read', 0)) ? 'unread' : 'read')
   endif
-  let l:cmd = s:truthy(get(l:it, 'read', 0)) ? 'unread' : 'read'
-  call s:run([l:cmd, get(l:it, 'path', '')])
-  call s:redraw()
 endfunction
 
 function! s:rename_current() abort
@@ -280,8 +351,7 @@ function! s:rename_current() abort
   let l:default = (type(l:alias) == v:t_string && l:alias !=# '')
         \ ? l:alias : get(l:it, 'title', '')
   let l:new = input('Alias (empty to clear): ', l:default)
-  call s:run(['alias', get(l:it, 'path', ''), l:new])
-  call s:redraw()
+  call s:act('alias', l:new)
   redraw
 endfunction
 
@@ -544,12 +614,6 @@ function! s:goto(pos) abort
   normal! zvzz
 endfunction
 
-function! s:redraw_panel() abort
-  if s:is_open()
-    call s:redraw()
-  endif
-endfunction
-
 " Save the cursor as the article's reading place; with a:clear, drop it.
 function! hr#bookmark(clear) abort
   let l:path = s:article_path()
@@ -565,7 +629,7 @@ function! hr#bookmark(clear) abort
     let l:msg = 'hr: bookmarked line ' . line('.')
   endif
   if l:ok
-    call s:redraw_panel()
+    call s:refresh_path(l:path)
     echo l:msg
   endif
 endfunction
@@ -681,6 +745,7 @@ function! hr#close() abort
   let s:state.winid = -1
   let s:state.bufnr = -1
   let s:state.items = []
+  let s:state.feed_w = 4
 endfunction
 
 function! hr#toggle(...) abort
