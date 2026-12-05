@@ -22,10 +22,10 @@ let g:test_articles = [
 
 " The panel's lines for the whole fixture vault.
 let g:test_lines = [
-      \ '[  B] 2024-03-01  matklad               Alpha',
-      \ '[   ] 2024-02-01  lobsters              Beta, renamed',
-      \ '[   ] 2024-01-01  a-very-long-feed-nam  Gamma',
-      \ '[RF ] 2023-12-01  plato                 Delta',
+      \ '[  B ] 2024-03-01  matklad               Alpha',
+      \ '[    ] 2024-02-01  lobsters              Beta, renamed',
+      \ '[    ] 2024-01-01  a-very-long-feed-nam  Gamma',
+      \ '[RF  ] 2023-12-01  plato                 Delta',
       \ ]
 
 function! Hr(...) abort
@@ -72,8 +72,8 @@ function! HrCalls() abort
   return map(l:calls, 'substitute(v:val, "^-C \\S\\+ ", "", "")')
 endfunction
 
-" An hr from before `hr list <path>`, whose list ignores article paths.
-function! OldHr() abort
+" An hr whose listings ignore article paths, answering with every article.
+function! HrIgnoringPaths() abort
   call WrapHr([
         \ 'for a; do',
         \ '  shift',
@@ -81,6 +81,14 @@ function! OldHr() abort
         \ '  esac',
         \ '  set -- "$@" "$a"',
         \ 'done',
+        \ 'exec "$HR" "$@"'])
+endfunction
+
+" An hr from before `hr list --panel`.
+function! HrWithoutPanel() abort
+  call WrapHr(['case "$*" in *--panel*)',
+        \ '  echo "Error: unknown flag: --panel" >&2; exit 1;;',
+        \ 'esac',
         \ 'exec "$HR" "$@"'])
 endfunction
 

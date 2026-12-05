@@ -8,6 +8,10 @@ opens them in the main window, and maps a few keys to mark read/unread,
 favorite, alias, sync, and refresh. Pure Vimscript — works in Vim 8.1+ and
 Neovim.
 
+Each row is one `hr list` prints, flags first: R read, F favorite, B
+bookmarked, C corruption marks. The panel needs an hr recent enough to
+print `hr list --panel`; an older one leaves it empty, saying so.
+
 ==============================================================================
 CONFIGURATION                                                   *hr-config*
 
@@ -74,7 +78,7 @@ either as command arguments or via |g:hr_filter|: >
     :let g:hr_filter = ['--group', 'humans']
 <
 The plugin does not interpret these flags; it appends them to `hr list
---json`, so the CLI is the single authority on what they mean and no plugin
+--panel`, so the CLI is the single authority on what they mean and no plugin
 change is needed when hr grows a new one. An unknown flag surfaces as an
 hr error message.
 

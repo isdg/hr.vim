@@ -9,7 +9,7 @@ function! Test_read_redraws_only_its_row() abort
   call hr#open()
   call cursor(2, 1)
   normal r
-  call assert_equal([g:test_lines[0], '[R  ] 2024-02-01  lobsters'
+  call assert_equal([g:test_lines[0], '[R   ] 2024-02-01  lobsters'
         \ . '              Beta, renamed'] + g:test_lines[2:],
         \ getline(1, '$'))
   normal r
@@ -27,7 +27,7 @@ function! Test_read_lists_only_that_article() abort
   call cursor(2, 1)
   normal r
   call assert_equal(['read ' . Article('beta'),
-        \ 'list --json ' . Article('beta')], HrCalls())
+        \ 'list --panel --feed-width 20 ' . Article('beta')], HrCalls())
 endfunction
 
 " A row that stops matching the view goes, and the cursor lands on the
@@ -41,7 +41,7 @@ function! Test_read_under_unread_drops_the_row() abort
   call s:assert_as_refreshed()
   call cursor(2, 1)
   normal r
-  call assert_equal(['[   ] 2024-02-01  lobsters  Beta, renamed'],
+  call assert_equal(['[    ] 2024-02-01  lobsters  Beta, renamed'],
         \ getline(1, '$'))
   call assert_equal(1, line('.'))
   call s:assert_as_refreshed()
@@ -52,7 +52,7 @@ endfunction
 
 function! Test_unfav_in_the_fav_view_drops_the_row() abort
   silent call hr#toggle_view('--fav')
-  call assert_equal(['[RF ] 2023-12-01  plato  Delta'], getline(1, '$'))
+  call assert_equal(['[RF  ] 2023-12-01  plato  Delta'], getline(1, '$'))
   normal f
   call assert_equal(['(no articles)'], getline(1, '$'))
 endfunction
@@ -62,7 +62,7 @@ function! Test_alias_shows_what_hr_kept() abort
   call hr#open()
   call cursor(3, 1)
   call feedkeys("a\<C-u>  Gamma,   aliased \<CR>", 'tx')
-  call assert_equal('[   ] 2024-01-01  a-very-long-feed-nam  Gamma, aliased',
+  call assert_equal('[    ] 2024-01-01  a-very-long-feed-nam  Gamma, aliased',
         \ getline(3))
 endfunction
 
@@ -71,7 +71,7 @@ function! Test_bookmark_from_the_article_marks_its_row() abort
   call EditBeside('gamma')
   call cursor(9, 1)
   silent call hr#bookmark(0)
-  call assert_equal('[  B] 2024-01-01  a-very-long-feed-nam  Gamma',
+  call assert_equal('[  B ] 2024-01-01  a-very-long-feed-nam  Gamma',
         \ getbufline(PanelBuf(), 3)[0])
   silent call hr#bookmark(1)
   call assert_equal(g:test_lines, getbufline(PanelBuf(), 1, '$'))
@@ -84,11 +84,11 @@ function! Test_bookmark_adds_and_drops_under_bookmarked() abort
   call EditBeside('gamma')
   call cursor(9, 1)
   silent call hr#bookmark(0)
-  call assert_equal([g:test_lines[0], '[  B] 2024-01-01  a-very-long-feed-nam'
+  call assert_equal([g:test_lines[0], '[  B ] 2024-01-01  a-very-long-feed-nam'
         \ . '  Gamma'], getbufline(PanelBuf(), 1, '$'))
   call EditBeside('alpha')
   silent call hr#bookmark(1)
-  call assert_equal(['[  B] 2024-01-01  a-very-long-feed-nam  Gamma'],
+  call assert_equal(['[  B ] 2024-01-01  a-very-long-feed-nam  Gamma'],
         \ getbufline(PanelBuf(), 1, '$'))
 endfunction
 
@@ -108,14 +108,14 @@ function! Test_bookmark_reorders_the_bookmarks_view() abort
   call assert_match('Gamma$', getbufline(PanelBuf(), 2)[0])
 endfunction
 
-" An hr too old to list by path answers with the whole vault; the panel
+" Should hr answer for one article with every article, the panel
 " notices and redraws in full.
-function! Test_old_hr_redraws_in_full() abort
-  call OldHr()
+function! Test_an_answer_of_every_article_redraws() abort
+  call HrIgnoringPaths()
   call hr#open()
   call cursor(2, 1)
   normal r
-  call assert_equal([g:test_lines[0], '[R  ] 2024-02-01  lobsters'
+  call assert_equal([g:test_lines[0], '[R   ] 2024-02-01  lobsters'
         \ . '              Beta, renamed'] + g:test_lines[2:],
         \ getline(1, '$'))
 endfunction

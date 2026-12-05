@@ -10,8 +10,14 @@
 "   R list/recent   F favorites only   B bookmarks
 "   gr refresh   s sync   q close   ? help
 
-let s:state = {'winid': -1, 'bufnr': -1, 'prev_winid': -1, 'items': [],
-      \ 'feed_w': 4}
+" A panel as `hr list --panel` prints it: the rows the buffer shows, and
+" beside each, at the same index, its path, feed, sort time and read state.
+let s:columns = ['rows', 'paths', 'feeds', 'times', 'read']
+let s:no_panel = {'feed_width': 4, 'rows': [], 'paths': [], 'feeds': [],
+      \ 'times': [], 'read': []}
+
+let s:state = {'winid': -1, 'bufnr': -1, 'prev_winid': -1,
+      \ 'panel': deepcopy(s:no_panel)}
 
 " ── helpers ────────────────────────────────────────────────
 
@@ -100,72 +106,66 @@ function! s:filter_from_args(args) abort
   return [1, l:parts]
 endfunction
 
-" The hr arguments listing the panel's view as JSON. With a:all truthy,
-" ignore g:hr_show_read *and* the filter, listing every article — used by
-" locate, so an item hidden by an unread-only or scoped view is findable.
+" The hr arguments listing the panel's view. With a:all truthy, ignore
+" g:hr_show_read *and* the filter, listing every article — used by locate,
+" so an item hidden by an unread-only or scoped view is findable.
 function! s:list_args(all) abort
   let l:filter = a:all ? [] : s:filter_args()
   if index(s:subcommands, get(l:filter, 0, '')) >= 0
     " What you opened or bookmarked, read or not, so g:hr_show_read does
     " not apply.
-    return [l:filter[0], '--json'] + l:filter[1:]
+    return [l:filter[0], '--panel'] + l:filter[1:]
   endif
-  let l:args = ['list', '--json']
+  let l:args = ['list', '--panel']
   if !a:all && !s:truthy(g:hr_show_read)
     call add(l:args, '--unread')
   endif
   return l:args + l:filter
 endfunction
 
-" hr's JSON list of items in a:out, or v:null when it holds none.
+" The panel hr printed in a:out, or v:null when a:out holds none.
 function! s:decode(out) abort
   try
-    let l:decoded = json_decode(a:out)
+    let l:panel = json_decode(a:out)
   catch
     return v:null
   endtry
-  return type(l:decoded) == v:t_list ? l:decoded : v:null
+  if type(l:panel) != v:t_dict || type(get(l:panel, 'rows')) != v:t_list
+    return v:null
+  endif
+  for l:col in s:columns[1:]
+    if type(get(l:panel, l:col)) != v:t_list
+          \ || len(l:panel[l:col]) != len(l:panel.rows)
+      return v:null
+    endif
+  endfor
+  return l:panel
 endfunction
 
-" a:1 is s:list_args's a:all.
-function! s:fetch_items(...) abort
-  let [l:ok, l:out] = s:run(s:list_args(a:0 >= 1 && a:1))
-  let l:items = l:ok ? s:decode(l:out) : v:null
-  return type(l:items) == v:t_list ? l:items : []
-endfunction
-
-" The feed column's width: the longest feed shown, between 4 and 20.
-function! s:feed_width(items) abort
-  return min([20, max([4] + map(copy(a:items),
-        \ 'strlen(get(v:val, "feed", ""))'))])
-endfunction
-
-" The panel row for a:it, its feed cut or padded to a:feed_w. hr always
-" emits read, favorite, published, feed and title, so they need no get().
-function! s:line(it, feed_w) abort
-  " The recent and bookmarks views show when you opened or bookmarked an
-  " item, not when it appeared.
-  let l:at = get(a:it, 'opened', get(a:it, 'bookmarked_at', ''))
-  return printf('[%s%s%s] %s  %-*s  %s',
-        \ a:it.read is v:true ? 'R' : ' ',
-        \ a:it.favorite is v:true ? 'F' : ' ',
-        \ has_key(a:it, 'bookmark') ? 'B' : ' ',
-        \ empty(l:at) ? a:it.published[: 9] : l:at[: 9] . ' ' . l:at[11 : 15],
-        \ a:feed_w, a:it.feed[: a:feed_w - 1],
-        \ get(a:it, 'alias', '') !=# '' ? a:it.alias : a:it.title)
-endfunction
-
-" map() rather than a :for loop: on a 50k-article vault it renders in
-" well under half the time.
-function! s:render(items, feed_w) abort
-  return map(copy(a:items), 's:line(v:val, a:feed_w)')
+" The panel's view from hr, or an empty one, with the reason, when hr has
+" none to give.
+function! s:fetch() abort
+  let [l:ok, l:out] = s:capture(s:list_args(0))
+  let l:panel = l:ok ? s:decode(l:out) : v:null
+  if type(l:panel) == v:t_dict
+    return l:panel
+  endif
+  echohl ErrorMsg
+  if l:out =~# 'unknown flag: --panel'
+    echomsg 'hr: this hr predates `hr list --panel`; update it'
+  else
+    echomsg 'hr: ' . (l:ok ? 'no panel in what hr printed'
+          \ : substitute(l:out, '\n', ' ', 'g'))
+  endif
+  echohl NONE
+  return deepcopy(s:no_panel)
 endfunction
 
 " The panel's buffer name carries the active filter, so a scoped view is
 " visible wherever the buffer name is (statusline, :ls) instead of looking
 " like a vault that lost most of its articles. It can't go in the buffer
-" itself: s:current_item() maps line('.') to items[row-1], so a header line
-" would shift every row off its item.
+" itself: each line('.') indexes the panel's columns, so a header line would
+" shift every row off its article.
 function! s:name_panel() abort
   let l:label = s:filter_label()
   let l:name = 'hr://reading-list'
@@ -187,15 +187,11 @@ function! s:redraw() abort
   let l:onpanel = win_getid() == s:state.winid
   let l:view = l:onpanel ? winsaveview() : {}
 
-  let s:state.items = s:fetch_items()
-  let s:state.feed_w = s:feed_width(s:state.items)
-  let l:lines = s:render(s:state.items, s:state.feed_w)
-  if empty(l:lines)
-    let l:lines = ['(no articles)']
-  endif
+  let s:state.panel = s:fetch()
+  let l:rows = s:state.panel.rows
   call setbufvar(s:state.bufnr, '&modifiable', 1)
   silent call deletebufline(s:state.bufnr, 1, '$')
-  call setbufline(s:state.bufnr, 1, l:lines)
+  call setbufline(s:state.bufnr, 1, empty(l:rows) ? ['(no articles)'] : l:rows)
   call setbufvar(s:state.bufnr, '&modifiable', 0)
 
   if l:onpanel
@@ -203,51 +199,60 @@ function! s:redraw() abort
   endif
 endfunction
 
-" What hr lists for the article at a:path under the panel's view: [] when
-" it no longer matches, v:null when hr fails or answers with no list.
+" The panel hr lists for the article at a:path under the panel's view, at
+" its feed width: no row when the article no longer matches, v:null when
+" hr fails.
 function! s:query(path) abort
-  let [l:ok, l:out] = s:run(s:list_args(0) + [a:path])
+  let [l:ok, l:out] = s:run(s:list_args(0)
+        \ + ['--feed-width', s:state.panel.feed_width, a:path])
   return l:ok ? s:decode(l:out) : v:null
-endfunction
-
-" The fields the views sort by: when one changes, the row may move.
-function! s:order_key(it) abort
-  return [get(a:it, 'bookmarked_at', ''), get(a:it, 'opened', ''),
-        \ get(a:it, 'published', '')]
 endfunction
 
 " Redraw panel row a:row after an action on its article, asking hr for
 " that article alone: the row changes in place, or goes once it no longer
-" matches. Rows that may move, or an hr too old to list by path, redraw
-" the whole list.
+" matches. A row whose sort time changed may move, so the whole list is
+" redrawn, as it is when hr gives more than that one row.
 function! s:refresh_row(row) abort
-  let l:old = s:state.items[a:row - 1]
-  let l:found = s:query(l:old.path)
-  if type(l:found) != v:t_list || len(l:found) > 1
-        \ || !empty(l:found) && (l:found[0].path !=# l:old.path
-        \   || s:order_key(l:found[0]) != s:order_key(l:old))
+  let l:panel = s:state.panel
+  let l:i = a:row - 1
+  let l:found = s:query(l:panel.paths[l:i])
+  if type(l:found) != v:t_dict || len(l:found.rows) > 1
+        \ || !empty(l:found.rows) && (l:found.paths[0] !=# l:panel.paths[l:i]
+        \   || l:found.times[0] !=# l:panel.times[l:i])
     call s:redraw()
     return
   endif
-  call setbufvar(s:state.bufnr, '&modifiable', 1)
-  if empty(l:found)
-    call remove(s:state.items, a:row - 1)
-    silent call deletebufline(s:state.bufnr, a:row)
-    if empty(s:state.items)
-      call setbufline(s:state.bufnr, 1, '(no articles)')
-    elseif strlen(l:old.feed) >= s:state.feed_w
-      " It may have set the feed column's width, which then shrinks.
-      let l:feed_w = s:feed_width(s:state.items)
-      if l:feed_w != s:state.feed_w
-        let s:state.feed_w = l:feed_w
-        call setbufline(s:state.bufnr, 1,
-              \ s:render(s:state.items, l:feed_w))
-      endif
+  if empty(l:found.rows)
+    let l:feed = l:panel.feeds[l:i]
+    for l:col in s:columns
+      call remove(l:panel[l:col], l:i)
+    endfor
+    call s:set_lines(a:row, [])
+    " hr fits the feed column to the longest feed listed, so dropping the
+    " article that set it narrows the column for every row.
+    if strchars(l:feed) >= l:panel.feed_width && !empty(l:panel.feeds)
+          \ && max(map(copy(l:panel.feeds), 'strchars(v:val)'))
+          \   < l:panel.feed_width
+      call s:redraw()
     endif
   else
-    let s:state.items[a:row - 1] = l:found[0]
-    call setbufline(s:state.bufnr, a:row,
-          \ s:line(l:found[0], s:state.feed_w))
+    for l:col in s:columns
+      let l:panel[l:col][l:i] = l:found[l:col][0]
+    endfor
+    call s:set_lines(a:row, l:found.rows)
+  endif
+endfunction
+
+" Replace panel line a:row with a:lines, deleting it when there are none.
+function! s:set_lines(row, lines) abort
+  call setbufvar(s:state.bufnr, '&modifiable', 1)
+  if empty(a:lines)
+    silent call deletebufline(s:state.bufnr, a:row)
+    if empty(s:state.panel.rows)
+      call setbufline(s:state.bufnr, 1, '(no articles)')
+    endif
+  else
+    call setbufline(s:state.bufnr, a:row, a:lines)
   endif
   call setbufvar(s:state.bufnr, '&modifiable', 0)
 endfunction
@@ -258,33 +263,40 @@ function! s:refresh_path(path) abort
   if !s:is_open()
     return
   endif
-  let l:row = s:row_of(s:state.items, resolve(fnamemodify(a:path, ':p')))
+  let l:target = resolve(fnamemodify(a:path, ':p'))
+  let l:row = s:row_of(s:state.panel.paths, l:target)
   if l:row > 0
     call s:refresh_row(l:row)
-  elseif !empty(s:query(a:path))
-    call s:redraw()
+  else
+    let l:found = s:query(a:path)
+    if type(l:found) == v:t_dict && !empty(l:found.rows)
+      call s:redraw()
+    endif
   endif
 endfunction
 
-" The item under the cursor. Mappings run with the panel as the current
-" window, so line('.') is the panel row.
-function! s:current_item() abort
+" The panel row under the cursor, or 0 off the panel or its rows. Mappings
+" run with the panel as the current window, so line('.') is the row.
+function! s:current_row() abort
   if !s:is_open()
-    return {}
+    return 0
   endif
   let l:row = line('.')
-  if l:row < 1 || l:row > len(s:state.items)
-    return {}
-  endif
-  return s:state.items[l:row - 1]
+  return l:row >= 1 && l:row <= len(s:state.panel.rows) ? l:row : 0
+endfunction
+
+" The path of the article on the cursor's panel row, or ''.
+function! s:current_path() abort
+  let l:row = s:current_row()
+  return l:row > 0 ? s:state.panel.paths[l:row - 1] : ''
 endfunction
 
 " ── actions (script-local; invoked from buffer mappings) ────
 
 function! s:open_current() abort
-  let l:it = s:current_item()
-  if !empty(l:it)
-    call s:open_article(get(l:it, 'path', ''))
+  let l:path = s:current_path()
+  if !empty(l:path)
+    call s:open_article(l:path)
   endif
 endfunction
 
@@ -319,38 +331,48 @@ function! s:open_article(path) abort
   let s:state.prev_winid = win_getid()
 endfunction
 
-" Run `hr a:cmd <path> a:000` on the item under the cursor, then refresh
-" its row.
+" Run `hr a:cmd <path> a:000` on the article under the cursor, then
+" refresh its row.
 function! s:act(cmd, ...) abort
-  let l:it = s:current_item()
-  if empty(l:it)
+  let l:row = s:current_row()
+  if l:row == 0
     return
   endif
-  let l:row = line('.')
-  let [l:ok, l:_] = s:run([a:cmd, get(l:it, 'path', '')] + a:000)
+  let l:path = s:state.panel.paths[l:row - 1]
+  let [l:ok, l:_] = s:run([a:cmd, l:path] + a:000)
   if l:ok
     call s:refresh_row(l:row)
   endif
 endfunction
 
-" Flip the read state of the item under the cursor (read if unread, and
-" vice versa), driven by the state already in s:state.items.
+" Flip the read state of the article under the cursor (read if unread,
+" and vice versa), driven by the state the panel already holds.
 function! s:toggle_read() abort
-  let l:it = s:current_item()
-  if !empty(l:it)
-    call s:act(s:truthy(get(l:it, 'read', 0)) ? 'unread' : 'read')
+  let l:row = s:current_row()
+  if l:row > 0
+    call s:act(s:truthy(s:state.panel.read[l:row - 1]) ? 'unread' : 'read')
   endif
 endfunction
 
+" The label hr shows for the article at a:path: its alias, else its title.
+function! s:label_of(path) abort
+  let [l:ok, l:out] = s:capture(['list', '--json', a:path])
+  try
+    let l:it = l:ok ? json_decode(l:out)[0] : {}
+  catch
+    let l:it = {}
+  endtry
+  let l:alias = get(l:it, 'alias', '')
+  return type(l:alias) == v:t_string && l:alias !=# ''
+        \ ? l:alias : get(l:it, 'title', '')
+endfunction
+
 function! s:rename_current() abort
-  let l:it = s:current_item()
-  if empty(l:it)
+  let l:path = s:current_path()
+  if empty(l:path)
     return
   endif
-  let l:alias = get(l:it, 'alias', '')
-  let l:default = (type(l:alias) == v:t_string && l:alias !=# '')
-        \ ? l:alias : get(l:it, 'title', '')
-  let l:new = input('Alias (empty to clear): ', l:default)
+  let l:new = input('Alias (empty to clear): ', s:label_of(l:path))
   call s:act('alias', l:new)
   redraw
 endfunction
@@ -483,37 +505,34 @@ function! hr#corrupt_undo() abort
   endif
 endfunction
 
-" 1-based row of the item whose path matches a:target (a canonical absolute
+" 1-based row of the path in a:paths matching a:target (a canonical absolute
 " path), or 0 when none does. Paths are compared canonically so symlinks and
 " relative CLI paths still match a buffer's absolute path.
-function! s:row_of(items, target) abort
-  " An exact match first: resolve() on every item takes 0.3 s at 50k.
-  let l:row = index(map(copy(a:items), 'get(v:val, "path", "")'),
-        \ a:target) + 1
+function! s:row_of(paths, target) abort
+  " An exact match first: resolve() on every path takes 0.3 s at 50k.
+  let l:row = index(a:paths, a:target) + 1
   if l:row > 0
     return l:row
   endif
   let l:i = 0
-  for l:it in a:items
+  for l:path in a:paths
     let l:i += 1
-    if resolve(fnamemodify(get(l:it, 'path', ''), ':p')) ==# a:target
+    if resolve(fnamemodify(l:path, ':p')) ==# a:target
       return l:i
     endif
   endfor
   return 0
 endfunction
 
-" The item hr lists for the article at a:path, canonically a:target, under
-" the panel's view, or among all articles with a:all; {} when none. An hr
-" too old to list by path answers with every article, searched the same.
+" The article at a:path, canonically a:target, as hr lists it under the
+" panel's view, or among all articles with a:all: {'read': ...}, or {}
+" when hr lists no such article.
 function! s:lookup(all, path, target) abort
   let [l:ok, l:out] = s:capture(s:list_args(a:all) + [a:path])
-  let l:items = l:ok ? s:decode(l:out) : v:null
-  if type(l:items) != v:t_list
-    return {}
-  endif
-  let l:row = s:row_of(l:items, a:target)
-  return l:row > 0 ? l:items[l:row - 1] : {}
+  let l:panel = l:ok ? s:decode(l:out) : v:null
+  let l:row = type(l:panel) == v:t_dict ? s:row_of(l:panel.paths, a:target)
+        \ : 0
+  return l:row > 0 ? {'read': l:panel.read[l:row - 1]} : {}
 endfunction
 
 " Open or redraw the panel on a view listing the article at a:path, and
@@ -555,7 +574,7 @@ function! s:reveal(path, target) abort
   if !s:is_open()
     return 0
   endif
-  let l:row = s:row_of(s:state.items, a:target)
+  let l:row = s:row_of(s:state.panel.paths, a:target)
   if l:row > 0 && !empty(l:dropped)
     echohl WarningMsg
     echomsg 'hr: cleared filter ' . l:dropped . ' to reveal this article'
@@ -575,7 +594,7 @@ function! hr#locate() abort
     return
   endif
   let l:target = resolve(fnamemodify(l:path, ':p'))
-  let l:row = s:is_open() ? s:row_of(s:state.items, l:target) : 0
+  let l:row = s:is_open() ? s:row_of(s:state.panel.paths, l:target) : 0
   if l:row == 0
     let l:row = s:reveal(l:path, l:target)
   endif
@@ -761,8 +780,7 @@ function! hr#close() abort
   endif
   let s:state.winid = -1
   let s:state.bufnr = -1
-  let s:state.items = []
-  let s:state.feed_w = 4
+  let s:state.panel = deepcopy(s:no_panel)
 endfunction
 
 function! hr#toggle(...) abort
@@ -860,7 +878,7 @@ function! hr#toggle_view(view) abort
     return
   endif
   if s:is_open() && win_getid() == s:state.winid
-    let l:anchor = get(s:current_item(), 'path', '')
+    let l:anchor = s:current_path()
   else
     let l:anchor = &buftype ==# '' ? expand('%:p') : ''
   endif
@@ -882,7 +900,8 @@ function! hr#toggle_view(view) abort
   endif
 
   let l:row = empty(l:anchor) ? 0
-        \ : s:row_of(s:state.items, resolve(fnamemodify(l:anchor, ':p')))
+        \ : s:row_of(s:state.panel.paths,
+        \   resolve(fnamemodify(l:anchor, ':p')))
   call cursor(max([l:row, 1]), 1)
   let l:label = s:filter_label()
   echo empty(l:label) ? 'hr: all articles' : 'hr: ' . l:label

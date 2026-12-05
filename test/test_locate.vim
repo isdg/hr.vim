@@ -4,7 +4,7 @@ function! Test_locate_opens_the_panel_on_the_row() abort
   call EditBeside('gamma')
   call LogHr()
   call hr#locate()
-  call assert_equal(['list --json ' . Article('gamma'), 'list --json'],
+  call assert_equal(['list --panel ' . Article('gamma'), 'list --panel'],
         \ HrCalls())
   call assert_equal('hr://reading-list', bufname('%'))
   call assert_equal(3, line('.'))
@@ -43,7 +43,7 @@ function! Test_locate_shows_read_articles_to_reveal_one() abort
   call EditBeside('delta')
   call LogHr()
   call hr#locate()
-  call assert_equal(['list --json ' . Article('delta'), 'list --json'],
+  call assert_equal(['list --panel ' . Article('delta'), 'list --panel'],
         \ HrCalls())
   call assert_equal(1, g:hr_show_read)
   call assert_equal(4, line('.'))
@@ -55,8 +55,8 @@ function! Test_locate_drops_a_filter_hiding_the_article() abort
   call EditBeside('gamma')
   call LogHr()
   silent call hr#locate()
-  call assert_equal(['list --json ' . Article('gamma'),
-        \ 'list --json --feed lobsters ' . Article('gamma'), 'list --json'],
+  call assert_equal(['list --panel ' . Article('gamma'),
+        \ 'list --panel --feed lobsters ' . Article('gamma'), 'list --panel'],
         \ HrCalls())
   call assert_equal([], g:hr_filter)
   call assert_equal('hr://reading-list', bufname('%'))
@@ -81,10 +81,10 @@ function! Test_locate_outside_the_feed_does_nothing() abort
   call assert_equal(l:elsewhere, expand('%:p'))
 endfunction
 
-" An hr too old to list by path answers with every article; locate finds
+" Should hr answer for one article with every article, locate finds
 " its article among them, and still sees the filter hides it.
-function! Test_locate_with_an_old_hr() abort
-  call OldHr()
+function! Test_locate_when_hr_lists_every_article() abort
+  call HrIgnoringPaths()
   call hr#open('--feed lobsters')
   call EditBeside('gamma')
   silent call hr#locate()

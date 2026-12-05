@@ -4,11 +4,12 @@ A thin reading-list sidebar over the [`hr`](https://github.com/) CLI, for
 **Vim 8.1+ and Neovim**. Lists articles, opens them in the main window, and
 maps a handful of keys to mark read/unread, favorite, alias, sync, and refresh.
 
-Pure Vimscript — no Lua, no dependencies beyond the `hr` binary.
+Pure Vimscript — no Lua, no dependencies beyond the `hr` binary, one recent
+enough to print `hr list --panel`. The panel shows the rows `hr list` prints:
 
 ```
-[ F ] 2026-06-04  matklad   CSS: unavoidable bad parts
-[R B] 2021-04-26  mcyoung   Move constructors in Rust: is it possible?
+[ F  ] 2026-06-04  matklad   CSS: unavoidable bad parts
+[R B ] 2021-04-26  mcyoung   Move constructors in Rust: is it possible?
 ```
 
 ## Install
@@ -65,7 +66,7 @@ flags that scope the panel:
 :HrFilter -                        " drop the scope
 ```
 
-The plugin doesn't interpret them — it appends them to `hr list --json`, so
+The plugin doesn't interpret them — it appends them to `hr list --panel`, so
 the CLI stays the only authority on what a flag means and nothing here needs
 changing when `hr` grows a new one. A scoped panel shows the filter in its
 buffer name (`hr://reading-list --group books`) so a narrow view can't be
