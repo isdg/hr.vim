@@ -1,0 +1,102 @@
+" Runs every Test_* function in test/test_*.vim, each against a fresh
+" vault, and exits non-zero when any assertion failed. Needs `hr` on
+" PATH, or $HR_BIN. Usage: vim -Nu NONE -es -S test/run.vim (or nvim).
+
+let s:root = fnamemodify(expand('<sfile>:p'), ':h:h')
+execute 'set rtp^=' . fnameescape(s:root)
+set nomore noswapfile
+let g:hr_binary = empty($HR_BIN) ? 'hr' : $HR_BIN
+let g:hr_track_opens = 0
+runtime plugin/hr.vim
+
+" A vault of four articles: Alpha bookmarked, Beta aliased, Gamma in a
+" feed named past the panel's 20-column cap, Delta read and favorite.
+let g:test_articles = [
+      \ ['humans/matklad', 'alpha', 'Alpha', '2024-03-01'],
+      \ ['sites/lobsters', 'beta', 'Beta', '2024-02-01'],
+      \ ['sites/a-very-long-feed-name-indeed', 'gamma', 'Gamma',
+      \  '2024-01-01'],
+      \ ['books/plato', 'delta', 'Delta', '2023-12-01'],
+      \ ]
+
+function! Hr(...) abort
+  let l:cmd = join(map([g:hr_binary, '-C', g:hr_vault] + copy(a:000),
+        \ 'shellescape(v:val)'))
+  let l:out = system(l:cmd)
+  call assert_equal(0, v:shell_error, l:cmd . ': ' . l:out)
+  return l:out
+endfunction
+
+" The path of the fixture article whose slug is a:slug.
+function! Article(slug) abort
+  for [l:rel, l:slug, l:_, l:date] in g:test_articles
+    if l:slug ==# a:slug
+      return printf('%s/feeds/%s/%s-%s-aaaaaaaa.md', g:hr_vault, l:rel,
+            \ l:date, l:slug)
+    endif
+  endfor
+  throw 'no fixture ' . a:slug
+endfunction
+
+function! s:setup() abort
+  let g:test_dir = resolve(tempname())
+  let $HR_HOME = g:test_dir . '/home'
+  let g:hr_vault = g:test_dir . '/vault'
+  call system(join(map([g:hr_binary, 'init', 'test', g:hr_vault],
+        \ 'shellescape(v:val)')))
+  for [l:rel, l:slug, l:title, l:date] in g:test_articles
+    let l:path = Article(l:slug)
+    call mkdir(fnamemodify(l:path, ':h'), 'p')
+    call writefile(['---', 'title: "' . l:title . '"',
+          \ 'url: "http://x.test/' . l:slug . '"',
+          \ 'published: "' . l:date . 'T00:00:00Z"',
+          \ 'feed: "' . fnamemodify(l:rel, ':t') . '"', '---', '',
+          \ 'one', 'two', 'three'], l:path)
+  endfor
+  call Hr('bookmark', Article('alpha'), '9:1')
+  call Hr('alias', Article('beta'), 'Beta, renamed')
+  call Hr('read', Article('delta'))
+  call Hr('fav', Article('delta'))
+endfunction
+
+function! s:teardown() abort
+  " hr#close cannot close the last window, which the panel may be.
+  new
+  call hr#close()
+  silent! %bwipeout!
+  execute 'cd' fnameescape(s:root)
+  let g:hr_filter = []
+  let g:hr_show_read = 1
+  call delete(g:test_dir, 'rf')
+endfunction
+
+for s:file in glob(s:root . '/test/test_*.vim', 0, 1)
+  execute 'source' fnameescape(s:file)
+endfor
+let s:tests = sort(map(split(execute('function /^Test_'), "\n"),
+      \ {_, l -> matchstr(l, '^function \zs\w\+')}))
+
+let s:failed = []
+for s:test in s:tests
+  let s:before = len(v:errors)
+  try
+    call s:setup()
+    call call(s:test, [])
+  catch
+    call add(v:errors, s:test . ': ' . v:exception . ' at ' . v:throwpoint)
+  endtry
+  try
+    call s:teardown()
+  catch
+    call add(v:errors, s:test . ' teardown: ' . v:exception)
+  endtry
+  if len(v:errors) > s:before
+    call add(s:failed, s:test)
+  endif
+endfor
+
+let s:summary = printf('%s: %d tests, %d failed %s',
+      \ has('nvim') ? 'nvim' : 'vim', len(s:tests), len(s:failed),
+      \ join(s:failed))
+call writefile(v:errors + [s:summary], '/dev/stderr', 'a')
+execute empty(v:errors) ? 'qall!' : 'cquit!'

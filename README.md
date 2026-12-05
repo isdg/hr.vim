@@ -143,3 +143,9 @@ let g:hr_width = 50
 ```
 
 See `:help hr` for full documentation.
+
+## Tests
+
+`make test` runs `test/test_*.vim` under Vim and Neovim, each test
+against a throwaway vault built with the real `hr` (`$HR_BIN`, else the
+one on `PATH`).
