@@ -94,13 +94,14 @@ endfunction
 
 " Normalize a command's <q-args> into a filter. Returns [changed, args]:
 " no arguments means "leave the current filter alone", so a bare :Hr keeps
-" toggling whatever view you set up, while a lone '-' or 'clear' empties it.
+" toggling whatever view you set up, while a lone 'clear' empties it. A
+" lone '-' is a date, this month, as hr reads it.
 function! s:filter_from_args(args) abort
   let l:parts = (type(a:args) == v:t_list) ? copy(a:args) : split(a:args)
   if empty(l:parts)
     return [0, []]
   endif
-  if len(l:parts) == 1 && (l:parts[0] ==# '-' || l:parts[0] ==# 'clear')
+  if l:parts ==# ['clear']
     return [1, []]
   endif
   return [1, l:parts]
@@ -822,9 +823,9 @@ function! hr#refresh() abort
   call s:redraw()
 endfunction
 
-" Set (or with no arguments report) the flags scoping the panel. A single
-" bare '-' or 'clear' empties the filter. Applies immediately when the panel
-" is open; otherwise the next open picks it up.
+" Set (or with no arguments report) the flags scoping the panel. A lone
+" 'clear' empties the filter. Applies immediately when the panel is open;
+" otherwise the next open picks it up.
 function! hr#filter(args) abort
   let [l:changed, l:parts] = s:filter_from_args(a:args)
   if !l:changed

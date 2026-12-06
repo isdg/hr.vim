@@ -42,3 +42,25 @@ function! Test_an_old_hr_asks_for_an_update() abort
   call assert_match('hr: this hr predates `hr list --panel`; update it',
         \ l:said)
 endfunction
+
+" A date scopes the panel as hr list reads it, plc's way.
+function! Test_a_date_scopes_the_panel() abort
+  call hr#open('- 02 24 .. - 03 24')
+  call assert_equal(['[  B ] 2024-03-01  matklad   Alpha',
+        \ '[    ] 2024-02-01  lobsters  Beta, renamed'], getline(1, '$'))
+  call assert_equal('hr://reading-list - 02 24 .. - 03 24', bufname('%'))
+  let l:said = execute('call hr#filter("-1")')
+  call assert_equal(['(no articles)'], getline(1, '$'))
+  call assert_notmatch('hr: ', l:said)
+endfunction
+
+" A lone - is this month, as a date; clear is what drops the scope.
+function! Test_a_lone_dash_is_this_month() abort
+  call hr#open()
+  call hr#filter('-')
+  call assert_equal(['-'], g:hr_filter)
+  call assert_equal(['(no articles)'], getline(1, '$'))
+  call hr#filter('clear')
+  call assert_equal([], g:hr_filter)
+  call assert_equal(g:test_lines, getline(1, '$'))
+endfunction

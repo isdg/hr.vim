@@ -26,7 +26,8 @@
 " :Hr, :HrToggle, :HrOpen and :HrStart take optional `hr list` flags that
 " scope the panel, e.g. `:Hr --group books` or `:HrStart --feed matklad
 " --unread`. hr owns the vocabulary; the plugin only forwards, so any flag
-" `hr list` accepts works. `:HrFilter -` clears the scope. A leading `recent`
+" `hr list` accepts works, and so does a date: `:Hr 3m..`. `:HrFilter clear`
+" clears the scope. A leading `recent`
 " switches the panel to `hr recent`, newest open first: `:Hr recent`.
 
 if exists('g:loaded_hr')

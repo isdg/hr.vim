@@ -53,18 +53,23 @@ Then `:helptags ALL` (or `:Helptags`) once to index the docs.
 | `:HrStart` | panel only — entry point for the `hr` CLI |
 | `:HrRefresh` | re-fetch the list |
 | `:HrSync` | `hr sync` then refresh |
-| `:HrFilter [flags]` | scope the panel; no args reports, `-` clears |
+| `:HrFilter [flags]` | scope the panel; no args reports, `clear` clears |
 | `:HrView {view}` | switch to `recent`, `bookmarks` or `--fav` (again: back to the list) |
 
 `:Hr`, `:HrToggle`, `:HrOpen` and `:HrStart` also take optional `hr list`
-flags that scope the panel:
+flags, or a date as `hr list` reads one (plc's `DD MM YY`, `- MM`, `3m..`),
+that scope the panel:
 
 ```vim
 :Hr --group books                  " one shelf
 :HrStart --feed matklad,danluu     " one or more authors
 :HrFilter --group sites --unread   " flags compose
-:HrFilter -                        " drop the scope
+:Hr - 09 .. - 11 --unread          " September to November, unread
+:Hr -n 500                         " the 500 newest
+:HrFilter clear                    " drop the scope
 ```
+
+A lone `-` is a date, this month, so `clear` is what drops the scope.
 
 The plugin doesn't interpret them — it appends them to `hr list --panel`, so
 the CLI stays the only authority on what a flag means and nothing here needs
@@ -95,11 +100,11 @@ Keys inside the sidebar:
 ### Recent
 
 A leading `recent` lists what you opened instead, newest open first, via
-`hr recent` (the other flags still apply; `--since` means opened within):
+`hr recent` (the other flags still apply; a date bounds when opened):
 
 ```vim
 :Hr recent
-:HrStart recent --since 7d
+:HrStart recent 2w..
 ```
 
 Opens are logged by a `BufReadPost *.md` autocmd that runs `hr opened` in
