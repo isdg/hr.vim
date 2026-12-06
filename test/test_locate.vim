@@ -92,3 +92,16 @@ function! Test_locate_when_hr_lists_every_article() abort
   call assert_equal(3, line('.'))
   call assert_match('Gamma$', getline('.'))
 endfunction
+
+" Within the filter but past its -n limit, an article has no row until
+" the filter goes.
+function! Test_locate_drops_a_limit_hiding_the_article() abort
+  call hr#open('-n 2')
+  call assert_equal(['[  B ] 2024-03-01  matklad   Alpha',
+        \ '[    ] 2024-02-01  lobsters  Beta, renamed'], getline(1, '$'))
+  call EditBeside('delta')
+  silent call hr#locate()
+  call assert_equal([], g:hr_filter)
+  call assert_equal(4, line('.'))
+  call assert_match('Delta$', getline('.'))
+endfunction

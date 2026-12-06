@@ -575,6 +575,14 @@ function! s:reveal(path, target) abort
     return 0
   endif
   let l:row = s:row_of(s:state.panel.paths, a:target)
+  " Matching on its own, it may still fall past an -n limit, which only
+  " the whole listing shows: drop the filter after all.
+  if l:row == 0 && empty(l:dropped) && !empty(s:filter_args())
+    let l:dropped = s:filter_label()
+    let g:hr_filter = []
+    call s:apply_filter()
+    let l:row = s:row_of(s:state.panel.paths, a:target)
+  endif
   if l:row > 0 && !empty(l:dropped)
     echohl WarningMsg
     echomsg 'hr: cleared filter ' . l:dropped . ' to reveal this article'
