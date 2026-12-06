@@ -204,7 +204,7 @@ endfunction
 " hr fails.
 function! s:query(path) abort
   let [l:ok, l:out] = s:run(s:list_args(0)
-        \ + ['--feed-width', s:state.panel.feed_width, a:path])
+        \ + ['--feed-width', s:state.panel.feed_width, '--', a:path])
   return l:ok ? s:decode(l:out) : v:null
 endfunction
 
@@ -356,7 +356,7 @@ endfunction
 
 " The label hr shows for the article at a:path: its alias, else its title.
 function! s:label_of(path) abort
-  let [l:ok, l:out] = s:capture(['list', '--json', a:path])
+  let [l:ok, l:out] = s:capture(['list', '--json', '--', a:path])
   try
     let l:it = l:ok ? json_decode(l:out)[0] : {}
   catch
@@ -528,7 +528,7 @@ endfunction
 " panel's view, or among all articles with a:all: {'read': ...}, or {}
 " when hr lists no such article.
 function! s:lookup(all, path, target) abort
-  let [l:ok, l:out] = s:capture(s:list_args(a:all) + [a:path])
+  let [l:ok, l:out] = s:capture(s:list_args(a:all) + ['--', a:path])
   let l:panel = l:ok ? s:decode(l:out) : v:null
   let l:row = type(l:panel) == v:t_dict ? s:row_of(l:panel.paths, a:target)
         \ : 0

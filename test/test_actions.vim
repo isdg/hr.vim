@@ -27,7 +27,7 @@ function! Test_read_lists_only_that_article() abort
   call cursor(2, 1)
   normal r
   call assert_equal(['read ' . Article('beta'),
-        \ 'list --panel --feed-width 20 ' . Article('beta')], HrCalls())
+        \ 'list --panel --feed-width 20 -- ' . Article('beta')], HrCalls())
 endfunction
 
 " A row that stops matching the view goes, and the cursor lands on the

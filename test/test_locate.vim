@@ -4,7 +4,7 @@ function! Test_locate_opens_the_panel_on_the_row() abort
   call EditBeside('gamma')
   call LogHr()
   call hr#locate()
-  call assert_equal(['list --panel ' . Article('gamma'), 'list --panel'],
+  call assert_equal(['list --panel -- ' . Article('gamma'), 'list --panel'],
         \ HrCalls())
   call assert_equal('hr://reading-list', bufname('%'))
   call assert_equal(3, line('.'))
@@ -43,7 +43,7 @@ function! Test_locate_shows_read_articles_to_reveal_one() abort
   call EditBeside('delta')
   call LogHr()
   call hr#locate()
-  call assert_equal(['list --panel ' . Article('delta'), 'list --panel'],
+  call assert_equal(['list --panel -- ' . Article('delta'), 'list --panel'],
         \ HrCalls())
   call assert_equal(1, g:hr_show_read)
   call assert_equal(4, line('.'))
@@ -55,9 +55,9 @@ function! Test_locate_drops_a_filter_hiding_the_article() abort
   call EditBeside('gamma')
   call LogHr()
   silent call hr#locate()
-  call assert_equal(['list --panel ' . Article('gamma'),
-        \ 'list --panel --feed lobsters ' . Article('gamma'), 'list --panel'],
-        \ HrCalls())
+  call assert_equal(['list --panel -- ' . Article('gamma'),
+        \ 'list --panel --feed lobsters -- ' . Article('gamma'),
+        \ 'list --panel'], HrCalls())
   call assert_equal([], g:hr_filter)
   call assert_equal('hr://reading-list', bufname('%'))
   call assert_equal(3, line('.'))
