@@ -224,23 +224,29 @@ function! s:refresh_row(row) abort
     return
   endif
   if empty(l:found.rows)
-    let l:feed = l:panel.feeds[l:i]
-    for l:col in s:columns
-      call remove(l:panel[l:col], l:i)
-    endfor
-    call s:set_lines(a:row, [])
-    " hr fits the feed column to the longest feed listed, so dropping the
-    " article that set it narrows the column for every row.
-    if strchars(l:feed) >= l:panel.feed_width && !empty(l:panel.feeds)
-          \ && max(map(copy(l:panel.feeds), 'strchars(v:val)'))
-          \   < l:panel.feed_width
-      call s:redraw()
-    endif
+    call s:drop_row(a:row)
   else
     for l:col in s:columns
       let l:panel[l:col][l:i] = l:found[l:col][0]
     endfor
     call s:set_lines(a:row, l:found.rows)
+  endif
+endfunction
+
+" Take panel row a:row out of the panel.
+function! s:drop_row(row) abort
+  let l:panel = s:state.panel
+  let l:feed = l:panel.feeds[a:row - 1]
+  for l:col in s:columns
+    call remove(l:panel[l:col], a:row - 1)
+  endfor
+  call s:set_lines(a:row, [])
+  " hr fits the feed column to the longest feed listed, so dropping the
+  " article that set it narrows the column for every row.
+  if strchars(l:feed) >= l:panel.feed_width && !empty(l:panel.feeds)
+        \ && max(map(copy(l:panel.feeds), 'strchars(v:val)'))
+        \   < l:panel.feed_width
+    call s:redraw()
   endif
 endfunction
 
@@ -355,6 +361,28 @@ function! s:toggle_read() abort
   endif
 endfunction
 
+" Delete the article under the cursor, tombstoned so sync skips it, and
+" wipe any buffer holding it: the vault's git history is the undo.
+function! s:delete_current() abort
+  let l:row = s:current_row()
+  if l:row == 0
+    return
+  endif
+  let l:path = s:state.panel.paths[l:row - 1]
+  let [l:ok, l:_] = s:run(['delete', l:path])
+  if !l:ok
+    return
+  endif
+  let l:target = resolve(fnamemodify(l:path, ':p'))
+  for l:buf in getbufinfo()
+    if !empty(l:buf.name)
+          \ && resolve(fnamemodify(l:buf.name, ':p')) ==# l:target
+      execute 'silent! bwipeout! ' . l:buf.bufnr
+    endif
+  endfor
+  call s:drop_row(l:row)
+endfunction
+
 " The label hr shows for the article at a:path: its alias, else its title.
 function! s:label_of(path) abort
   let [l:ok, l:out] = s:capture(['list', '--json', '--', a:path])
@@ -391,6 +419,7 @@ function! s:show_help() abort
         \ '  u       mark unread',
         \ '  f       toggle favorite',
         \ '  a       set alias (rename label)',
+        \ '  D       delete article (sync skips it)',
         \ '  R       flip list / recent (newest opened)',
         \ '  F       toggle favorites only',
         \ '  B       flip list / bookmarks (newest bookmarked)',
@@ -408,6 +437,7 @@ function! s:setup_keymaps() abort
   nnoremap <buffer><silent><nowait> u    :call <SID>act('unread')<CR>
   nnoremap <buffer><silent><nowait> f    :call <SID>act('fav')<CR>
   nnoremap <buffer><silent><nowait> a    :call <SID>rename_current()<CR>
+  nnoremap <buffer><silent><nowait> D    :call <SID>delete_current()<CR>
   nnoremap <buffer><silent><nowait> R    :call hr#toggle_view('recent')<CR>
   nnoremap <buffer><silent><nowait> F    :call hr#toggle_view('--fav')<CR>
   nnoremap <buffer><silent><nowait> B

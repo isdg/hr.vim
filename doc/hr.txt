@@ -264,6 +264,9 @@ Active only inside the sidebar buffer:
   u           mark unread
   f           toggle favorite
   a           set alias (rename the displayed label)
+  D           delete the article, with no prompt: `hr delete` leaves a
+              tombstone so sync skips it; undo from the vault's git
+              history, or `hr delete <id>.deleted --restore` to re-fetch
   R           flip between the list and the recent view, see |hr-recent|
   F           toggle `--fav` in the filter: favorites only
   B           flip between the list and the bookmarks view

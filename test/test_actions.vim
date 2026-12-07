@@ -127,3 +127,48 @@ function! Test_failed_action_leaves_the_panel() abort
   silent! normal r
   call assert_equal(g:test_lines, getline(1, '$'))
 endfunction
+
+" D deletes with a tombstone and drops the row without asking hr to list.
+function! Test_delete_drops_the_row() abort
+  call LogHr()
+  call hr#open()
+  call HrCalls()
+  call cursor(2, 1)
+  normal D
+  call assert_equal(['delete ' . Article('beta')], HrCalls())
+  call assert_false(filereadable(Article('beta')))
+  call assert_notequal([], glob(fnamemodify(Article('beta'), ':h')
+        \ . '/*.deleted', 0, 1))
+  call assert_equal([g:test_lines[0]] + g:test_lines[2:], getline(1, '$'))
+  call assert_equal(2, line('.'))
+  call s:assert_as_refreshed()
+endfunction
+
+" A deleted article's buffer goes with it, leaving the panel.
+function! Test_delete_wipes_the_open_article() abort
+  call hr#open()
+  call EditBeside('beta')
+  let l:buf = bufnr('%')
+  call win_gotoid(win_getid(bufwinnr(PanelBuf())))
+  call cursor(2, 1)
+  normal D
+  call assert_false(bufexists(l:buf))
+  call assert_equal(1, winnr('$'))
+endfunction
+
+function! Test_delete_the_last_row() abort
+  call hr#open()
+  for l:_ in range(len(g:test_lines))
+    normal D
+  endfor
+  call assert_equal(['(no articles)'], getline(1, '$'))
+  call s:assert_as_refreshed()
+endfunction
+
+function! Test_failed_delete_leaves_the_panel() abort
+  call hr#open()
+  call delete(Article('beta'))
+  call cursor(2, 1)
+  silent! normal D
+  call assert_equal(g:test_lines, getline(1, '$'))
+endfunction

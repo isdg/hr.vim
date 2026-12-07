@@ -90,6 +90,7 @@ Keys inside the sidebar:
 | `u` | mark unread |
 | `f` | toggle favorite |
 | `a` | set alias (rename label) |
+| `D` | delete article (tombstoned; no prompt) |
 | `R` | switch list ↔ recent (views replace each other) |
 | `F` | toggle favorites only (`--fav`) |
 | `B` | switch list ↔ bookmarks (newest bookmark first) |
