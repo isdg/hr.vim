@@ -122,7 +122,8 @@ that event to the plugin spec so opens before the first `:Hr` count too:
 it). Opening a bookmarked article puts you there directly, and
 `:HrResume` opens the one you bookmarked last, from anywhere: continue
 reading. The CLI keeps them, one per article, in an append-only log at
-`~/.hr/<vault>/bookmarks.jsonl`; rows show a `B`, and `B` in the panel
+`~/.hr/<vault>/bookmarks.jsonl`. The bookmarked line carries a `B` sign
+in the gutter, left of git's; rows show a `B`, and `B` in the panel
 switches to the bookmarks view, newest bookmark first. Bind `<Plug>(HrBookmark)` and
 `<Plug>(HrResume)` to keys of your choice.
 
@@ -138,6 +139,8 @@ switches to the bookmarks view, newest bookmark first. Bind `<Plug>(HrBookmark)`
 | `g:hr_filter` | `[]` | extra `hr list` flags scoping the panel |
 | `g:hr_track_opens` | `1` | log opened articles for `hr recent` |
 | `g:hr_resume` | `1` | open articles at their bookmark |
+| `g:hr_bookmark_sign` | `"B"` | gutter sign on the bookmarked line; `""` = none |
+| `g:hr_bookmark_sign_priority` | `20` | its sign priority, left of git signs |
 
 ```lua
 -- Neovim

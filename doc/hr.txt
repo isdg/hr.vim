@@ -56,6 +56,16 @@ g:hr_resume     1 to put the cursor on an article's bookmark when the
                 article loads into a buffer, 0 to stay at the top and
                 jump with |:HrResume|. See |hr-bookmarks|.  Default: 1
 
+                                                         *g:hr_bookmark_sign*
+g:hr_bookmark_sign  The sign put in the gutter on an article's bookmarked
+                line, highlighted as HrBookmarkSign (linked to SignColumn).
+                "" places none.                           Default: "B"
+
+                                                *g:hr_bookmark_sign_priority*
+g:hr_bookmark_sign_priority  Its |sign-priority|: above gitsigns' and
+                vim-gitgutter's, so it sits left of theirs when 'signcolumn'
+                holds two, and wins the cell when it holds one.  Default: 20
+
                                                             *g:hr_corrupt_maps*
 g:hr_corrupt_maps   1 to install the buffer-local corruption-marking keys on
                     articles opened from the panel, 0 to bind them yourself
@@ -154,7 +164,9 @@ entry wins. >
 <
 When a vault article loads into a buffer — from the panel, the shell or
 anywhere else — the cursor goes to its bookmark (see |g:hr_resume|). That
-happens once per buffer, so |:edit!| leaves the cursor where it is.
+happens once per buffer, so |:edit!| leaves the cursor where it is. The
+bookmarked line carries a sign in the gutter (see |g:hr_bookmark_sign|),
+moved by |:HrBookmark| and taken away by |:HrBookmark!|.
 
 |:HrResume| is "continue reading": from the panel or any window, it opens
 the article you bookmarked most recently at its reading place (`hr bookmark

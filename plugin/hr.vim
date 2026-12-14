@@ -13,6 +13,7 @@
 "   g:hr_filter     extra `hr list` flags    (default [])
 "   g:hr_track_opens  1 = log opens for `hr recent` (default 1)
 "   g:hr_resume     1 = open articles at their bookmark (default 1)
+"   g:hr_bookmark_sign  sign on the bookmarked line, "" = none (default "B")
 "
 " Commands:
 "   :Hr / :HrToggle   toggle the sidebar
@@ -52,6 +53,16 @@ let g:hr_corrupt_prefix = get(g:, 'hr_corrupt_prefix', '<leader>n')
 let g:hr_track_opens    = get(g:, 'hr_track_opens', 1)
 " Put the cursor on an article's bookmark when it loads.
 let g:hr_resume         = get(g:, 'hr_resume', 1)
+" The gutter sign on the bookmarked line; "" places none. The priority
+" outranks gitsigns' and vim-gitgutter's, so it sits left of them.
+let g:hr_bookmark_sign  = get(g:, 'hr_bookmark_sign', 'B')
+let g:hr_bookmark_sign_priority = get(g:, 'hr_bookmark_sign_priority', 20)
+
+highlight default link HrBookmarkSign SignColumn
+augroup hr_highlights
+  autocmd!
+  autocmd ColorScheme * highlight default link HrBookmarkSign SignColumn
+augroup END
 
 augroup hr_track_opens
   autocmd!

@@ -683,6 +683,20 @@ function! s:parse_pos(out) abort
   return empty(l:m) ? [] : [str2nr(l:m[1]), str2nr(l:m[2])]
 endfunction
 
+" Put the bookmark sign on a:pos's line in buffer a:buf, or take it away
+" when a:pos is [] or g:hr_bookmark_sign is empty. Defined on each call so
+" a changed g:hr_bookmark_sign shows on the next one.
+function! s:sign_bookmark(buf, pos) abort
+  call sign_unplace('hr_bookmark', {'buffer': a:buf})
+  if empty(a:pos) || empty(g:hr_bookmark_sign)
+    return
+  endif
+  call sign_define('HrBookmark',
+        \ {'text': g:hr_bookmark_sign, 'texthl': 'HrBookmarkSign'})
+  call sign_place(0, 'hr_bookmark', 'HrBookmark', a:buf,
+        \ {'lnum': a:pos[0], 'priority': g:hr_bookmark_sign_priority})
+endfunction
+
 function! s:goto(pos) abort
   normal! m'
   call cursor(a:pos[0], a:pos[1] + 1)
@@ -704,6 +718,8 @@ function! hr#bookmark(clear) abort
     let l:msg = 'hr: bookmarked line ' . line('.')
   endif
   if l:ok
+    call s:sign_bookmark(bufnr('%'),
+          \ a:clear ? [] : [line('.'), col('.') - 1])
     call s:refresh_path(l:path)
     echo l:msg
   endif
@@ -763,10 +779,15 @@ function! hr#on_read(path) abort
     return
   endif
   call hr#track_open(a:path)
+  let l:resume = s:truthy(get(g:, 'hr_resume', 1))
+  if !l:resume && empty(g:hr_bookmark_sign)
+    return
+  endif
+  let l:pos = s:bookmark_of(a:path)
+  call s:sign_bookmark(bufnr('%'), l:pos)
   " Once per buffer, so :edit! does not yank you back mid-article.
-  if s:truthy(get(g:, 'hr_resume', 1)) && !get(b:, 'hr_resumed', 0)
+  if l:resume && !get(b:, 'hr_resumed', 0)
     let b:hr_resumed = 1
-    let l:pos = s:bookmark_of(a:path)
     if !empty(l:pos)
       call s:goto(l:pos)
     endif
